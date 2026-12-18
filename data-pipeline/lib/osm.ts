@@ -98,12 +98,13 @@ export async function* readWays(
   const stream = createInterface({ input: child.stdout! });
   for await (const rawLine of stream) {
     // GeoJSON Text Sequence records may start with an RS (0x1e) byte.
-    const line = rawLine.replace(/^\u001e/, '').trim();
+    const withoutRs = rawLine.startsWith('\u001e') ? rawLine.slice(1) : rawLine;
+    const line = withoutRs.trim();
     if (!line.startsWith('{')) continue;
     let feature: OsmFeature;
     try {
       feature = JSON.parse(line) as OsmFeature;
-    } catch (error) {
+    } catch {
       throw new Error(`osmium export wrote malformed GeoJSON: ${line.slice(0, 120)}`);
     }
     yield feature;
