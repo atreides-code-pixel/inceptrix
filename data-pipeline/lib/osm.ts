@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync } from 'node:fs';
+import { createWriteStream, existsSync, statSync } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -52,7 +52,11 @@ export async function extractBbox(
     ['extract', '--bbox', `${minLon},${minLat},${maxLon},${maxLat}`, '--overwrite', '-o', target, source],
     { stdio: 'inherit' },
   );
-  if (result.status !== 0) throw new Error('osmium extract failed');
+  if (result.status !== 0) throw new Error(`osmium extract failed (exit ${result.status})`);
+  if (!existsSync(target) || statSync(target).size === 0) {
+    throw new Error(`osmium extract produced no output at ${target}; check that the source overlaps bbox ${bbox.join(',')}`);
+  }
+  log(`clipped ${(statSync(target).size / 1_048_576).toFixed(1)} MB -> ${target}`);
 }
 
 /**
@@ -61,10 +65,10 @@ export async function extractBbox(
  */
 export async function* readWays(
   pbf: string,
-  bbox: [number, number, number, number],
+  _bbox: [number, number, number, number],
 ): AsyncGenerator<OsmFeature> {
   if (!osmiumAvailable()) throw new Error('osmium-tool is required (install osmium-tool in CI).');
-  const [minLon, minLat, maxLon, maxLat] = bbox;
+  // `osmium export` has no bbox option; the input must already be clipped by extractBbox().
   const child = spawn(
     'osmium',
     [
@@ -75,12 +79,21 @@ export async function* readWays(
       '--add-unique-id=type_id',
       '--geometry-types=linestring,polygon',
       '--output-format=geojsonseq',
-      '-b',
-      `${minLon},${minLat},${maxLon},${maxLat}`,
       pbf,
     ],
     { stdio: ['ignore', 'pipe', 'inherit'] },
   );
+  let exitCode: number | null = null;
+  let spawnError: Error | null = null;
+  child.on('error', (error) => {
+    spawnError = error;
+  });
+  const closed = new Promise<number | null>((resolvePromise) => {
+    child.on('close', (code) => {
+      exitCode = code;
+      resolvePromise(code);
+    });
+  });
 
   const stream = createInterface({ input: child.stdout! });
   for await (const line of stream) {
@@ -92,7 +105,11 @@ export async function* readWays(
       /* skip malformed lines */
     }
   }
-  await new Promise<void>((resolvePromise) => child.on('close', () => resolvePromise()));
+  const code = await closed;
+  if (spawnError) throw spawnError;
+  if (code !== 0) {
+    throw new Error(`osmium export failed (exit ${exitCode}); check the osmium install and the clipped PBF`);
+  }
 }
 
 export function defaultBbox(): [number, number, number, number] {

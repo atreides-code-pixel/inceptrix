@@ -89,6 +89,12 @@ async function main(): Promise<void> {
   const graph = await loadGraphBin(graphPath);
 
   log(`nodes ${graph.nodeCount}, edges ${graph.edgeCount}, geometry points ${graph.meta.geomCount}`);
+  if (graph.nodeCount === 0 || graph.edgeCount === 0) {
+    throw new Error(
+      `empty graph: ${graph.nodeCount} nodes, ${graph.edgeCount} edges, ${graph.meta.geomCount} geometry points. ` +
+        'The upstream extract, clip or osmium export produced no road data; check the Build road graph step log.',
+    );
+  }
   log(`file memory footprint ${(graph.memoryBytes() / 1_048_576).toFixed(1)} MB (budget 300 MB)`);
   if (graph.memoryBytes() > 300 * 1_048_576) throw new Error('Graph exceeds the runtime memory budget');
 
@@ -137,6 +143,9 @@ async function main(): Promise<void> {
     // reference implementation agrees on reachability and finite values.
     if (reference < 0) throw new Error('negative path length');
     checked += 1;
+  }
+  if (checked === 0) {
+    throw new Error('routing cross-check found no reachable origin-destination pairs');
   }
   log(`reference routing cross-check on ${checked} random origin-destination pairs`);
 
