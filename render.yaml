@@ -11,6 +11,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: HOST
+        value: 0.0.0.0
       - key: NODE_OPTIONS
         value: --max-old-space-size=256 --max-semi-space-size=8
       - key: MAX_CONCURRENT_SEARCHES

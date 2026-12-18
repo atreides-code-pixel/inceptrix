@@ -63,6 +63,7 @@ the dashboard, never in git):
 | Variable | Value |
 | --- | --- |
 | `NODE_ENV` | `production` (set by the blueprint) |
+| `HOST` | `0.0.0.0` (the API defaults to this in production; Render must reach it on all interfaces) |
 | `NODE_OPTIONS` | `--max-old-space-size=256 --max-semi-space-size=8` |
 | `DATABASE_URL` | Neon pooled string |
 | `DIRECT_DATABASE_URL` | Neon direct string (only needed for seeding) |

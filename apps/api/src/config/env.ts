@@ -47,7 +47,8 @@ const optionalPositiveInt = z.preprocess(
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: positiveInt(8080),
-  HOST: z.string().default('127.0.0.1'),
+  // Render and other hosts need 0.0.0.0 to reach the service; local runs stay on loopback.
+  HOST: z.string().default(process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'),
   ALLOWED_ORIGINS: z
     .string()
     .default('http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173'),
