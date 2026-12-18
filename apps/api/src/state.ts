@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { env } from './config/env.js';
 import { model } from './config/model.js';
 import { RoadGraph, loadGraphBin } from './engine/graph.js';
+import { ensureDataFiles } from './data-fetch.js';
 import { TransitNetwork, loadTransitBin } from './engine/transit.js';
 import { leaveOneOut } from './engine/validation.js';
 import { airService } from './services/air.js';
@@ -73,6 +74,10 @@ async function loadData(): Promise<void> {
   const dir = dataDir();
   const graphPath = resolve(dir, 'graph.bin');
   const transitPath = resolve(dir, 'transit.bin');
+
+  if (!existsSync(graphPath)) {
+    await ensureDataFiles(dir);
+  }
 
   if (!existsSync(graphPath)) {
     runtime.bootError = `graph.bin not found in ${dir}. Run the data pipeline (npm run data:graph) or npm run fetch:data.`;
