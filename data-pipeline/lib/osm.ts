@@ -76,6 +76,8 @@ export async function* readWays(
       '--overwrite',
       '-f',
       'geojsonseq',
+      '-x',
+      'print_record_separator=false',
       '--geometry-types=linestring,polygon',
       pbf,
     ],
@@ -94,14 +96,17 @@ export async function* readWays(
   });
 
   const stream = createInterface({ input: child.stdout! });
-  for await (const line of stream) {
+  for await (const rawLine of stream) {
+    // GeoJSON Text Sequence records may start with an RS (0x1e) byte.
+    const line = rawLine.replace(/^\u001e/, '').trim();
     if (!line.startsWith('{')) continue;
+    let feature: OsmFeature;
     try {
-      const feature = JSON.parse(line) as OsmFeature;
-      yield feature;
-    } catch {
-      /* skip malformed lines */
+      feature = JSON.parse(line) as OsmFeature;
+    } catch (error) {
+      throw new Error(`osmium export wrote malformed GeoJSON: ${line.slice(0, 120)}`);
     }
+    yield feature;
   }
   const code = await closed;
   if (spawnError) throw spawnError;
