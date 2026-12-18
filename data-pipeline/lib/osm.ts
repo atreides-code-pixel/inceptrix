@@ -30,7 +30,8 @@ export async function download(url: string, target: string): Promise<void> {
   await mkdir(dirname(target), { recursive: true });
   log(`downloading ${url}`);
   let lastError: unknown;
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
+  const maxAttempts = 5;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
       const response = await fetch(url);
       if (!response.ok || !response.body) {
@@ -51,9 +52,10 @@ export async function download(url: string, target: string): Promise<void> {
       lastError = error;
       await rm(target, { force: true }).catch(() => undefined);
       const retryable = (error as { retryable?: boolean }).retryable ?? true;
-      if (!retryable || attempt === 3) break;
-      log(`download attempt ${attempt} failed (${error instanceof Error ? error.message : String(error)}); retrying`);
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, attempt * 3000));
+      if (!retryable || attempt === maxAttempts) break;
+      const cause = error instanceof Error && error.cause instanceof Error ? ` (${error.cause.message})` : '';
+      log(`download attempt ${attempt} failed (${error instanceof Error ? error.message : String(error)}${cause}); retrying`);
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, attempt * 4000));
     }
   }
   throw lastError;
