@@ -117,8 +117,9 @@ export function makeTinyGraph(): RoadGraph {
     edgeGreen,
     edgeName,
     geomOffsets,
-    geomLon: Int32Array.from(geomLon),
-    geomLat: Int32Array.from(geomLat),
+    geomXY: Int32Array.from(
+      geomLon.flatMap((lon, index) => [lon, geomLat[index]!]),
+    ),
     nameOffsets,
     nameBytes: Uint8Array.from(nameBytes),
   });

@@ -1,19 +1,17 @@
 # Deploy Zephyr
 
-Step-by-step for Neon (database), Render (API), Cloudflare Pages (web), the two
-data workflows, and the two uptime jobs. Do the steps in this order: the Render
-build downloads the data release, so the release must exist first.
+Step-by-step for Neon (database), Render (API), Vercel (web; Cloudflare Pages
+files are kept as an alternative), the two data workflows, and the two uptime
+jobs. Do the steps in this order: the Render build downloads the data release,
+so the release must exist first.
 
 ## 0. Put the code on GitHub
 
-The code lives at `https://github.com/yato24-beep/bengaluru-green-mobility`
+The code lives at `https://github.com/atreides-code-pixel/inceptrix`
 (branch `main`).
 
 ```bash
-git init -b main
-git add -A
-git commit -m "Zephyr: rebrand and full build"
-git remote add origin https://github.com/yato24-beep/bengaluru-green-mobility.git
+git remote add origin https://github.com/atreides-code-pixel/inceptrix.git
 git push -u origin main
 ```
 
@@ -65,15 +63,15 @@ the dashboard, never in git):
 | Variable | Value |
 | --- | --- |
 | `NODE_ENV` | `production` (set by the blueprint) |
-| `NODE_OPTIONS` | `--max-old-space-size=300` |
+| `NODE_OPTIONS` | `--max-old-space-size=256 --max-semi-space-size=8` |
 | `DATABASE_URL` | Neon pooled string |
 | `DIRECT_DATABASE_URL` | Neon direct string (only needed for seeding) |
 | `JWT_SECRET` | 32+ random characters (`openssl rand -hex 32`) |
 | `ADMIN_USERNAME` | `admin` |
 | `ADMIN_PASSWORD_HASH` | output of `npm run hash:password` |
 | `CRON_SECRET` | 32+ random characters |
-| `ALLOWED_ORIGINS` | the Pages URL, e.g. `https://zephyr.pages.dev` |
-| `GITHUB_REPO` | `owner/repo`, so the build can download the data release |
+| `ALLOWED_ORIGINS` | the web URL, e.g. the Vercel domain |
+| `GITHUB_REPO` | `atreides-code-pixel/inceptrix`, so the build can download the data release |
 | `GOOGLE_MAPS_API_KEY` | server-side Places key (IP-restricted, separate from the browser key) |
 | `OPENAQ_API_KEY`, `DATAGOVIN_API_KEY`, `XKDR_API_KEY`, `TOMTOM_API_KEY`, `GROQ_API_KEY` | optional sources; each one degrades to `disabled` when absent |
 
@@ -92,30 +90,43 @@ After the first deploy:
 Free plan: the service sleeps after 15 minutes without traffic. The UptimeRobot
 job in step 5 keeps it awake.
 
-## 4. Cloudflare Pages (web)
+## 4. Vercel (web)
 
-1. **Workers & Pages → Create → Pages → Connect to Git**, pick the repo.
-2. Framework preset: Vite. Build command:
-   `npm ci && npm run build:shared && npm run build:web`
-   Output directory: `apps/web/dist`.
-3. Environment variables (Production and Preview):
+1. **Add New → Project**, then import `atreides-code-pixel/inceptrix`.
+2. Set **Root Directory** to the repository root. This is required: the build
+   reads `packages/shared` from the workspace root, not from `apps/web`.
+3. Framework preset: Vite (or Other). Build command:
+   `npm run build:shared && npm run build:web` (Vercel runs `npm ci` first as the
+   install command). Output directory: `apps/web/dist`. These values, the SPA
+   rewrite to `/index.html`, the cache rules and the CSP all live in the repo-root
+   `vercel.json`. Vercel reads `vercel.json` only from the project root, so the
+   root file is the one that applies; `apps/web/vercel.json` holds the same
+   rewrite and header rules for the web folder.
+4. Environment variables (Production and Preview):
 
    | Variable | Value |
    | --- | --- |
-   | `NODE_VERSION` | `20` |
+   | `NODE_VERSION` | `26` |
    | `VITE_API_BASE_URL` | `https://<api>.onrender.com` |
-   | `VITE_GOOGLE_MAPS_API_KEY` | browser key, restricted by HTTP referrer to the Pages domain |
+   | `VITE_GOOGLE_MAPS_API_KEY` | browser key, restricted by HTTP referrer to the Vercel domain |
    | `VITE_ADMIN_PREFILL_USERNAME` | `admin` |
    | `VITE_ADMIN_PREFILL_PASSWORD` | any value; it is public in the bundle, so never the real password |
 
-   Vite reads the repo-root `.env` locally and these variables in Pages. Set them
+   Vite reads the repo-root `.env` locally and these variables in Vercel. Set them
    at build time; a change needs a new deployment.
-4. SPA fallback and headers ship from `apps/web/public`: `_redirects`
-   (`/* /index.html 200`) and `_headers` (CSP, cache rules).
-5. If the API host is not `*.onrender.com`, add it to `connect-src` in
-   `apps/web/public/_headers` and redeploy.
-6. Go back to Render and set `ALLOWED_ORIGINS` to the final Pages URL, then
+5. If the API host is not `*.onrender.com`, add it to `connect-src` in the root
+   `vercel.json` (and in `apps/web/vercel.json`) and redeploy.
+6. Go back to Render and set `ALLOWED_ORIGINS` to the final Vercel URL, then
    restart the service.
+
+### Cloudflare Pages (alternative, same repo)
+
+The files `apps/web/public/_redirects` and `apps/web/public/_headers` are kept and
+unchanged, so Cloudflare Pages still works if you use it. Vercel ignores both.
+Pick **Workers & Pages → Create → Pages → Connect to Git**, use build command
+`npm ci && npm run build:shared && npm run build:web`, output `apps/web/dist`, and
+the same environment variables as above. Keep `_headers` in sync with the root
+`vercel.json` if the CSP changes.
 
 ## 5. Uptime and scheduled refresh
 
@@ -138,7 +149,7 @@ A wrong or missing header returns 401; the job must never be public.
 ## 6. Verify
 
 ```bash
-npm run smoke -- https://<api>.onrender.com https://<project>.pages.dev "MG Road" "Indiranagar"
+npm run smoke -- https://<api>.onrender.com https://<project>.vercel.app "MG Road" "Indiranagar"
 ```
 
 It checks `/healthz`, `/readyz`, `/api/meta`, both geocodes, one live route and

@@ -381,16 +381,19 @@ class TransitPlanner {
     pattern: TransitPattern,
     hopIndex: number,
   ): { timeSec: number; doseUg: number; concentration: number } {
-    const hop = this.transit.hops[hopIndex]!;
     const band = bandIndexForHour(this.hour);
     const bandFactor = model.transit.bandSpeedFactor.value[band] ?? 1;
     const baseKmh = pattern.mode === 'metro' ? model.modes.metro.speedKmh.value : model.modes.bus.speedKmh.value;
     const speed = (baseKmh * bandFactor * 1000) / 3600;
-    const timeSec = hop.lengthM / Math.max(1, speed);
-    const className = CLASS_BY_INDEX[hop.classIndex] ?? 'unclassified';
-    const mid = hop.geometry[Math.floor(hop.geometry.length / 2)] ?? [0, 0];
+    const timeSec = this.transit.hopLengthM(hopIndex) / Math.max(1, speed);
+    const className = CLASS_BY_INDEX[this.transit.hopClassIndex(hopIndex)] ?? 'unclassified';
+    const mid = this.transit.hopMidpoint(hopIndex);
     const concentration = segmentConcentration(
-      { className, dMajorM: hop.dMajorM, greenPct: hop.greenPct },
+      {
+        className,
+        dMajorM: this.transit.hopDmajorM(hopIndex),
+        greenPct: this.transit.hopGreenPct(hopIndex),
+      },
       pattern.mode,
       this.grid,
       this.met,
@@ -416,11 +419,11 @@ class TransitPlanner {
     const concLen = new Array<number>(hopIndices.length + 1).fill(0);
     for (let i = 0; i < hopIndices.length; i += 1) {
       const metrics = this.hopMetrics(pattern, hopIndices[i]!);
-      const hop = this.transit.hops[hopIndices[i]!]!;
+      const lengthM = this.transit.hopLengthM(hopIndices[i]!);
       time[i + 1] = time[i]! + metrics.timeSec + model.transit.dwellS.value;
       dose[i + 1] = dose[i]! + metrics.doseUg;
-      dist[i + 1] = dist[i]! + hop.lengthM;
-      concLen[i + 1] = concLen[i]! + metrics.concentration * hop.lengthM;
+      dist[i + 1] = dist[i]! + lengthM;
+      concLen[i + 1] = concLen[i]! + metrics.concentration * lengthM;
     }
     const value = { time, dose, dist, concLen };
     this.cumulative.set(pattern.index, value);
@@ -1060,7 +1063,7 @@ function assembleRoute(
       const hopIndices = patternHopIndices(pattern);
       if (boardIndexInSeq >= 0 && alightIndexInSeq > boardIndexInSeq) {
         const slices = hopIndices.slice(boardIndexInSeq, alightIndexInSeq);
-        coords = concatCoords(slices.map((hopIndex) => transit.hops[hopIndex]!.geometry));
+        coords = concatCoords(slices.map((hopIndex) => transit.hopGeometry(hopIndex)));
       }
       if (coords.length === 0) {
         const board = transit.stops[planned.boardStop!];

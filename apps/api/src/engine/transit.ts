@@ -12,16 +12,8 @@ export interface TransitStop {
   metro: boolean;
 }
 
-export interface TransitHop {
-  fromStop: number;
-  toStop: number;
-  lengthM: number;
-  nearMajor: boolean;
-  greenPct: number;
-  dMajorM: number;
-  classIndex: number;
-  geometry: Array<[number, number]>;
-}
+/** Decoded hop straight-line segments: [lon, lat] pairs in degrees. */
+export type HopGeometry = Array<[number, number]>;
 
 export interface TransitPattern {
   index: number;
@@ -47,7 +39,6 @@ export interface TransitMeta {
 export class TransitNetwork {
   readonly stops: TransitStop[];
   readonly patterns: TransitPattern[];
-  readonly hops: TransitHop[];
   readonly meta: TransitMeta;
   /** Stops serving each road node, for access/egress lookup. */
   readonly stopsByNode: Map<number, number[]>;
@@ -55,18 +46,29 @@ export class TransitNetwork {
   readonly transfers: Map<number, Array<{ stop: number; distanceM: number }>>;
   /** Patterns departing each stop, used by the RAPTOR scan. */
   readonly patternsByStop: Map<number, number[]>;
+  /** Raw hop tables kept as views on transit.bin (no per-hop JS objects). */
+  private readonly hopLen: Float32Array;
+  private readonly hopAttrs: Uint8Array;
+  private readonly hopGeomStart: Uint32Array;
+  private readonly geomLonLat: Int32Array;
 
   constructor(
     stops: TransitStop[],
     patterns: TransitPattern[],
-    hops: TransitHop[],
     meta: TransitMeta,
     transferWalkM: number,
+    hopLen: Float32Array,
+    hopAttrs: Uint8Array,
+    hopGeomStart: Uint32Array,
+    geomLonLat: Int32Array,
   ) {
     this.stops = stops;
     this.patterns = patterns;
-    this.hops = hops;
     this.meta = meta;
+    this.hopLen = hopLen;
+    this.hopAttrs = hopAttrs;
+    this.hopGeomStart = hopGeomStart;
+    this.geomLonLat = geomLonLat;
 
     this.stopsByNode = new Map();
     for (const stop of stops) {
@@ -99,6 +101,55 @@ export class TransitNetwork {
 
   bandFor(hour: number): number {
     return Math.min(bandIndexForHour(hour), this.meta.bandCount - 1);
+  }
+
+  hopLengthM(hopIndex: number): number {
+    return this.hopLen[hopIndex]!;
+  }
+
+  hopClassIndex(hopIndex: number): number {
+    return this.hopAttrs[hopIndex * 4 + 3]!;
+  }
+
+  hopDmajorM(hopIndex: number): number {
+    return this.hopAttrs[hopIndex * 4 + 2]! * 10;
+  }
+
+  hopGreenPct(hopIndex: number): number {
+    return this.hopAttrs[hopIndex * 4 + 1]!;
+  }
+
+  /**
+   * Decoded geometry for one hop. Hops are decoded on demand: holding every
+   * coordinate pair as a JS array cost ~600 MB for the full Bengaluru bus network.
+   */
+  hopGeometry(hopIndex: number): HopGeometry {
+    const start = this.hopGeomStart[hopIndex]!;
+    const end = this.hopGeomStart[hopIndex + 1]!;
+    const coords: HopGeometry = new Array(Math.max(0, end - start));
+    let lon = 0;
+    let lat = 0;
+    for (let g = start; g < end; g += 1) {
+      lon += this.geomLonLat[g * 2]!;
+      lat += this.geomLonLat[g * 2 + 1]!;
+      coords[g - start] = [lon / 1e6, lat / 1e6];
+    }
+    return coords;
+  }
+
+  /** Middle point of one hop, used for the exposure sample along the hop. */
+  hopMidpoint(hopIndex: number): [number, number] {
+    const start = this.hopGeomStart[hopIndex]!;
+    const end = this.hopGeomStart[hopIndex + 1]!;
+    if (end <= start) return [0, 0];
+    const mid = start + Math.floor((end - start) / 2);
+    let lon = 0;
+    let lat = 0;
+    for (let g = start; g <= mid; g += 1) {
+      lon += this.geomLonLat[g * 2]!;
+      lat += this.geomLonLat[g * 2 + 1]!;
+    }
+    return [lon / 1e6, lat / 1e6];
   }
 
   headwaySeconds(pattern: TransitPattern, hour: number): number {
@@ -245,29 +296,10 @@ export async function loadTransitBin(path: string, transferWalkM: number): Promi
     };
   }
 
-  const hops: TransitHop[] = new Array(hopCount);
-  for (let i = 0; i < hopCount; i += 1) {
-    const gStart = hopGeomStart[i]!;
-    const gEnd = hopGeomStart[i + 1]!;
-    const geometry: Array<[number, number]> = new Array(gEnd - gStart);
-    let lon = 0;
-    let lat = 0;
-    for (let g = gStart; g < gEnd; g += 1) {
-      lon += geomLonLat[g * 2]!;
-      lat += geomLonLat[g * 2 + 1]!;
-      geometry[g - gStart] = [lon / 1e6, lat / 1e6];
-    }
-    hops[i] = {
-      fromStop: hopFrom[i]!,
-      toStop: hopTo[i]!,
-      lengthM: hopLen[i]!,
-      nearMajor: hopAttrs[i * 4]! > 0,
-      greenPct: hopAttrs[i * 4 + 1]!,
-      dMajorM: hopAttrs[i * 4 + 2]! * 10,
-      classIndex: hopAttrs[i * 4 + 3]!,
-      geometry,
-    };
-  }
+  // Hops stay as typed-array views on transit.bin: 158k per-hop objects plus 7.3M
+  // decoded coordinate pairs pushed heap use past 500 MB on a 512 MB instance.
+  void hopFrom;
+  void hopTo;
 
   const patterns: TransitPattern[] = new Array(patternCount);
   for (let p = 0; p < patternCount; p += 1) {
@@ -311,7 +343,7 @@ export async function loadTransitBin(path: string, transferWalkM: number): Promi
     gtfsTimestamp: view.getUint32(SH.gtfsTimestamp, true),
   };
 
-  return new TransitNetwork(stops, patterns, hops, meta, transferWalkM);
+  return new TransitNetwork(stops, patterns, meta, transferWalkM, hopLen, hopAttrs, hopGeomStart, geomLonLat);
 }
 
 /** Hop indices for a pattern, cached on the pattern object by the loader. */

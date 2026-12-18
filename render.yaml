@@ -12,7 +12,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: NODE_OPTIONS
-        value: --max-old-space-size=300
+        value: --max-old-space-size=256 --max-semi-space-size=8
       - key: MAX_CONCURRENT_SEARCHES
         value: 2
       - key: DATA_RELEASE_TAG
@@ -59,6 +59,6 @@ services:
       - key: GOOGLE_MAPS_API_KEY
         sync: false
       - key: GITHUB_REPO
-        sync: false
+        value: atreides-code-pixel/inceptrix
       - key: SEED_SIMULATED
         sync: false

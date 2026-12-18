@@ -3,7 +3,7 @@
 ## Shape
 
 ```
-Browser (React SPA, Cloudflare Pages)
+Browser (React SPA, Vercel or Cloudflare Pages)
    │  HTTPS + JSON
    ▼
 Render Web Service (Fastify, native Node)
@@ -84,7 +84,8 @@ are in [`data-pipeline/README.md`](../data-pipeline/README.md).
 ## Budgets and degradation
 
 - Route latency budget: `routing.latencyBudgetMs` (2.5 s); breaches are logged with stage timings.
-- Node heap capped by `NODE_OPTIONS=--max-old-space-size=300`; RSS is logged at boot with graph size
+- Node heap capped by `NODE_OPTIONS=--max-old-space-size=256 --max-semi-space-size=8`, so the young
+generation cannot grow the RSS past the 512 MB free instance; RSS is logged at boot with graph size
   and the estimated runtime memory (graph bytes × 1.9).
 - Station sources: if all fail, the CAMS regional field is used and the UI shows "Using regional model
   data". If CAMS also fails and the last grid is stale, the API returns `DATA_UNAVAILABLE`.

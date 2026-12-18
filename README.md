@@ -21,7 +21,7 @@ hotspots, transit gaps and monitoring gaps, with evidence-grounded AI cards that
 | API | Node 20+, TypeScript strict, Fastify 5, zod, pino, jose, undici, lru-cache, h3-js, pg |
 | Data | Neon Postgres (admin analytics only), H3 cells only — no coordinates, no IPs |
 | Offline | OSM (osmium-tool) + GTFS → `graph.bin` / `transit.bin`, built in GitHub Actions |
-| Hosting | Render (API, native Node, no Docker) + Cloudflare Pages (web) |
+| Hosting | Render (API, native Node, no Docker) + Vercel (web; Cloudflare Pages config also kept) |
 | LLM | Gemini free tier, Groq fallback, deterministic text last |
 
 ## Quick start
@@ -43,7 +43,7 @@ fallbacks. Two variables drive it:
 - `VITE_GOOGLE_MAPS_API_KEY` — browser key for Maps JavaScript API. It is public by design, so restrict it
   in Google Cloud Console → **APIs & Services → Credentials → your browser key**:
   - **Application restrictions:** HTTP referrers, then add `http://127.0.0.1:5173/*` for local work and
-    `https://<your-pages-domain>/*` for production.
+    `https://<your-vercel-domain>/*` for production.
   - **API restrictions:** allow only **Maps JavaScript API** and **Places API (New)**.
   - Set a daily quota cap; the map is the largest billable surface in the app.
 - `GOOGLE_MAPS_API_KEY` — server-side key for Places text search. Keep it server-only (no `VITE_` prefix).

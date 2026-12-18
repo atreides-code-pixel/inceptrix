@@ -41,8 +41,8 @@ export class RoadGraph {
   readonly edgeGreen: Uint8Array;
   readonly edgeName: Int32Array;
   readonly geomOffsets: Uint32Array;
-  readonly geomLon: Int32Array;
-  readonly geomLat: Int32Array;
+  /** Interleaved edge geometry deltas (lon, lat) as a view on graph.bin. */
+  readonly geomXY: Int32Array;
   readonly nameOffsets: Uint32Array;
   readonly nameBytes: Uint8Array;
   readonly meta: GraphMeta;
@@ -75,8 +75,7 @@ export class RoadGraph {
     edgeGreen: Uint8Array;
     edgeName: Int32Array;
     geomOffsets: Uint32Array;
-    geomLon: Int32Array;
-    geomLat: Int32Array;
+    geomXY: Int32Array;
     nameOffsets: Uint32Array;
     nameBytes: Uint8Array;
   }) {
@@ -95,8 +94,7 @@ export class RoadGraph {
     this.edgeGreen = sections.edgeGreen;
     this.edgeName = sections.edgeName;
     this.geomOffsets = sections.geomOffsets;
-    this.geomLon = sections.geomLon;
-    this.geomLat = sections.geomLat;
+    this.geomXY = sections.geomXY;
     this.nameOffsets = sections.nameOffsets;
     this.nameBytes = sections.nameBytes;
 
@@ -203,8 +201,9 @@ export class RoadGraph {
     let lon = 0;
     let lat = 0;
     for (let i = 0; i < count; i += 1) {
-      lon += this.geomLon[start + i]!;
-      lat += this.geomLat[start + i]!;
+      const p = (start + i) * 2;
+      lon += this.geomXY[p]!;
+      lat += this.geomXY[p + 1]!;
       coords[i] = [lon / 1e6, lat / 1e6];
     }
     return coords;
@@ -287,8 +286,7 @@ export class RoadGraph {
       this.edgeGreen.byteLength +
       this.edgeName.byteLength +
       this.geomOffsets.byteLength +
-      this.geomLon.byteLength +
-      this.geomLat.byteLength +
+      this.geomXY.byteLength +
       this.nameOffsets.byteLength +
       this.nameBytes.byteLength +
       this.outStart.byteLength +
@@ -375,13 +373,6 @@ export async function loadGraphBin(path: string): Promise<RoadGraph> {
   const nameByteStart = view.getUint32(SH.offNameBytes, true);
   const nameCount = Math.floor((nameByteStart - nameOffsetStart) / 4) - 1;
 
-  const geomLon = new Int32Array(geomCount);
-  const geomLat = new Int32Array(geomCount);
-  for (let i = 0; i < geomCount; i += 1) {
-    geomLon[i] = geomXY[i * 2]!;
-    geomLat[i] = geomXY[i * 2 + 1]!;
-  }
-
   const meta: GraphMeta = {
     version,
     nodeCount,
@@ -415,8 +406,7 @@ export async function loadGraphBin(path: string): Promise<RoadGraph> {
     edgeGreen: section(Uint8Array, SH.offEdgeGreen, edgeCount, 1),
     edgeName: section(Int32Array, SH.offEdgeName, edgeCount, 4),
     geomOffsets,
-    geomLon,
-    geomLat,
+    geomXY,
     nameOffsets: section(Uint32Array, SH.offNameOffsets, nameCount + 1, 4),
     nameBytes: section(Uint8Array, SH.offNameBytes, nameBytesLen, 1),
   });
