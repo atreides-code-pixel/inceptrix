@@ -153,7 +153,7 @@ async function main(): Promise<void> {
   if (existsSync(transitPath)) {
     const transit: TransitNetwork = await loadTransitBin(transitPath, 400);
     log(
-      `${transit.stops.length} stops, ${transit.patterns.length} patterns, ${transit.hops.length} hops, ${transit.meta.bandCount} bands`,
+      `${transit.stops.length} stops, ${transit.patterns.length} patterns, ${transit.meta.hopCount} hops, ${transit.meta.bandCount} bands`,
     );
     for (const pattern of transit.patterns) {
       if (pattern.stops.length < 2) throw new Error(`pattern ${pattern.index} has fewer than two stops`);
@@ -171,11 +171,12 @@ async function main(): Promise<void> {
         if (bandIndexForHour(hour) > transit.meta.bandCount - 1) throw new Error('band index out of range');
       }
     }
-    for (const hop of transit.hops) {
-      if (hop.geometry.length < 2) throw new Error(`hop ${hop.fromStop}->${hop.toStop} has no geometry`);
-      for (const [lon, lat] of hop.geometry) {
-        if (!Number.isFinite(lon) || !Number.isFinite(lat)) throw new Error('hop has bad coordinates');
-        if (lon < 70 || lon > 85 || lat < 8 || lat > 20) throw new Error('hop is outside Karnataka');
+    for (let hop = 0; hop < transit.meta.hopCount; hop += 1) {
+      const geometry = transit.hopGeometry(hop);
+      if (geometry.length < 2) throw new Error(`hop ${hop} has no geometry`);
+      for (const [lon, lat] of geometry) {
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) throw new Error(`hop ${hop} has bad coordinates`);
+        if (lon < 70 || lon > 85 || lat < 8 || lat > 20) throw new Error(`hop ${hop} is outside Karnataka`);
       }
     }
     log('transit checks passed (monotonic stop order, headways, band lookup, hop geometry)');
