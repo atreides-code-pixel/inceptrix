@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: '0 2 1 * *' # monthly, 02:00 UTC
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
