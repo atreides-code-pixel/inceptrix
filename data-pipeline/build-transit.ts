@@ -166,8 +166,8 @@ async function readRailSegments(): Promise<RailPoint[]> {
 
 async function main(): Promise<void> {
   // data-build.yml passes an empty string when a secret is missing, so `||`, not `??`.
-  const busUrl = process.env.GTFS_BMTC_URL || 'https://raw.githubusercontent.com/Vonter/bmtc-gtfs/main/bmtc.zip';
-  const metroUrl = process.env.GTFS_BMRCL_URL || 'https://raw.githubusercontent.com/Vonter/bmrcl-gtfs/main/bmrcl.zip';
+  const busUrl = process.env.GTFS_BMTC_URL || 'https://raw.githubusercontent.com/Vonter/bmtc-gtfs/main/gtfs/bmtc.zip';
+  const metroUrl = process.env.GTFS_BMRCL_URL || 'https://raw.githubusercontent.com/Vonter/bmrcl-gtfs/main/gtfs/bmrcl.zip';
   const graphPath = resolve(process.cwd(), 'apps/api/data/graph.bin');
   const graph: RoadGraph = await loadGraphBin(graphPath);
 

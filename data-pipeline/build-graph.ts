@@ -189,7 +189,8 @@ async function main(): Promise<void> {
   await mkdir(work, { recursive: true });
 
   // data-build.yml passes an empty string when the secret is missing, so `||`, not `??`.
-  const source = process.env.OSM_PBF_URL || 'https://download.geofabrik.de/asia/india/karnataka-latest.osm.pbf';
+  // Geofabrik no longer publishes a karnataka extract; use the southern zone and clip to the bbox.
+  const source = process.env.OSM_PBF_URL || 'https://download.geofabrik.de/asia/india/southern-zone-latest.osm.pbf';
   const pbf = resolve(work, 'source.osm.pbf');
   const clipped = resolve(work, 'bengaluru.osm.pbf');
 

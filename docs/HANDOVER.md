@@ -69,8 +69,8 @@ SKIP  BMTC live ETA (optional) (BMTC_LIVE_BASE not set)
 ```bash
 mkdir -p data-pipeline/work
 curl -L -o data-pipeline/work/southern.osm.pbf https://download.geofabrik.de/asia/india/southern-zone-latest.osm.pbf
-curl -L -o data-pipeline/work/bmtc.zip  https://raw.githubusercontent.com/Vonter/bmtc-gtfs/main/bmtc.zip
-curl -L -o data-pipeline/work/bmrcl.zip https://raw.githubusercontent.com/Vonter/bmrcl-gtfs/main/bmrcl.zip
+curl -L -o data-pipeline/work/bmtc.zip  https://raw.githubusercontent.com/Vonter/bmtc-gtfs/main/gtfs/bmtc.zip
+curl -L -o data-pipeline/work/bmrcl.zip https://raw.githubusercontent.com/Vonter/bmrcl-gtfs/main/gtfs/bmrcl.zip
 npx tsx data-pipeline/build-pbf-to-geojson.ts
 OSM_GEOJSON="$PWD/data-pipeline/work/bengaluru.geojsonseq" OSM_SKIP_DOWNLOAD=1 npm run data:graph
 GTFS_LOCAL_DIR="$PWD/data-pipeline/work" RAIL_GEOJSON="$PWD/data-pipeline/work/bengaluru.geojsonseq" npm run data:transit
