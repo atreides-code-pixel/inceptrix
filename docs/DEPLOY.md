@@ -53,7 +53,7 @@ Use **New → Blueprint** and point it at the repo; `render.yaml` supplies the
 build and start command. If you create the service by hand, use:
 
 - Runtime: Node, region: Singapore, plan: Free
-- Build: `npm ci && npm run build:shared && npm run build:api && npm run fetch:data`
+- Build: `npm ci --include=dev && npm run build:shared && npm run build:api && npm run fetch:data && test -s apps/api/data/graph.bin`
 - Start: `node apps/api/dist/server.js`
 - Health check path: `/healthz`
 
@@ -71,7 +71,7 @@ the dashboard, never in git):
 | `ADMIN_PASSWORD_HASH` | output of `npm run hash:password` |
 | `CRON_SECRET` | 32+ random characters |
 | `ALLOWED_ORIGINS` | the web URL, e.g. the Vercel domain |
-| `GITHUB_REPO` | `atreides-code-pixel/inceptrix`, so the build can download the data release |
+| `GITHUB_REPO` | `atreides-code-pixel/inceptrix`, so the build can download the data release (the build script defaults to this value if it is unset) |
 | `GOOGLE_MAPS_API_KEY` | server-side Places key (IP-restricted, separate from the browser key) |
 | `OPENAQ_API_KEY`, `DATAGOVIN_API_KEY`, `XKDR_API_KEY`, `TOMTOM_API_KEY`, `GROQ_API_KEY` | optional sources; each one degrades to `disabled` when absent |
 

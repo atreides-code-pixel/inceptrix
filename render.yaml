@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm ci && npm run build:shared && npm run build:api && npm run fetch:data
+    buildCommand: npm ci --include=dev && npm run build:shared && npm run build:api && npm run fetch:data && test -s apps/api/data/graph.bin
     startCommand: node apps/api/dist/server.js
     healthCheckPath: /healthz
     autoDeploy: true

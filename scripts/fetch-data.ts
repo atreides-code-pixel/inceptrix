@@ -4,7 +4,7 @@
  * Streams to disk: never loads a whole file into memory.
  */
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, statSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -13,7 +13,8 @@ import { Readable } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 
 const tag = process.env.DATA_RELEASE_TAG ?? 'data-latest';
-const repo = process.env.GITHUB_REPO;
+const repo = process.env.GITHUB_REPO ?? 'atreides-code-pixel/inceptrix';
+const token = process.env.GITHUB_TOKEN;
 
 async function sha256(path: string): Promise<string> {
   const hash = createHash('sha256');
@@ -22,22 +23,28 @@ async function sha256(path: string): Promise<string> {
 }
 
 async function download(url: string, target: string): Promise<void> {
-  const response = await fetch(url);
-  if (!response.ok || !response.body) throw new Error(`HTTP ${response.status} for ${url}`);
-  await pipeline(
-    Readable.fromWeb(response.body as unknown as WebReadableStream),
-    createWriteStream(target),
-  );
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(url, { headers });
+      if (!response.ok || !response.body) throw new Error(`HTTP ${response.status} for ${url}`);
+      await pipeline(
+        Readable.fromWeb(response.body as unknown as WebReadableStream),
+        createWriteStream(target),
+      );
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 2000));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 async function main(): Promise<void> {
   const dir = resolve(process.cwd(), 'apps/api/data');
   await mkdir(dir, { recursive: true });
-
-  if (!repo) {
-    console.log('GITHUB_REPO is not set: expecting data files to be present already.');
-    return;
-  }
 
   const base = `https://github.com/${repo}/releases/download/${tag}`;
   const manifestPath = resolve(dir, 'manifest.json');
@@ -81,6 +88,11 @@ async function main(): Promise<void> {
       `${digest}  ${name}.bin\n`,
     );
     console.log(`${name}.bin ready (${digest.slice(0, 12)}…, sha256 ${expected ? 'verified' : 'recorded'})`);
+  }
+
+  const graphPath = resolve(dir, 'graph.bin');
+  if (!existsSync(graphPath) || statSync(graphPath).size === 0) {
+    throw new Error(`graph.bin was not fetched into ${dir} from ${base}`);
   }
 }
 
