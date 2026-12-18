@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, existsSync, statSync } from 'node:fs';
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, rm, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
@@ -29,14 +29,34 @@ export async function download(url: string, target: string): Promise<void> {
   }
   await mkdir(dirname(target), { recursive: true });
   log(`downloading ${url}`);
-  const response = await fetch(url);
-  if (!response.ok || !response.body) throw new Error(`Download failed: HTTP ${response.status} ${url}`);
-  await streamPipeline(
-    Readable.fromWeb(response.body as unknown as WebReadableStream),
-    createWriteStream(target),
-  );
-  const info = await stat(target);
-  log(`downloaded ${(info.size / 1_048_576).toFixed(1)} MB -> ${target}`);
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok || !response.body) {
+        const error = new Error(`Download failed: HTTP ${response.status} ${url}`);
+        // Do not retry a missing or forbidden resource.
+        if (response.status >= 400 && response.status < 500) throw error;
+        throw Object.assign(error, { retryable: true });
+      }
+      await streamPipeline(
+        Readable.fromWeb(response.body as unknown as WebReadableStream),
+        createWriteStream(target),
+      );
+      const info = await stat(target);
+      if (info.size === 0) throw Object.assign(new Error(`Downloaded empty file from ${url}`), { retryable: true });
+      log(`downloaded ${(info.size / 1_048_576).toFixed(1)} MB -> ${target}`);
+      return;
+    } catch (error) {
+      lastError = error;
+      await rm(target, { force: true }).catch(() => undefined);
+      const retryable = (error as { retryable?: boolean }).retryable ?? true;
+      if (!retryable || attempt === 3) break;
+      log(`download attempt ${attempt} failed (${error instanceof Error ? error.message : String(error)}); retrying`);
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, attempt * 3000));
+    }
+  }
+  throw lastError;
 }
 
 /** Clip the extract to the service bbox so the pipeline never parses all of India. */
